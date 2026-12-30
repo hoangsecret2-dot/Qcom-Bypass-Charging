@@ -1,0 +1,62 @@
+name: Build Qcom Bypass Module
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM64 cross-linker and shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu zip shellcheck
+
+      - name: Setup Rust (aarch64-unknown-linux-musl)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Lint shell scripts
+        run: |
+          shellcheck -e SC2034,SC2154 module/customize.sh module/service.sh module/action.sh module/uninstall.sh
+
+      - name: Build static ARM64 musl binary
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --target aarch64-unknown-linux-musl
+          aarch64-linux-gnu-strip target/aarch64-unknown-linux-musl/release/qcom_bypass || true
+          ls -lh target/aarch64-unknown-linux-musl/release/qcom_bypass
+
+      - name: Package SukiSU module zip
+        run: |
+          mkdir -p dist/pkg/bin
+          cp -r module/* dist/pkg/
+          cp target/aarch64-unknown-linux-musl/release/qcom_bypass dist/pkg/bin/qcom_bypass
+          chmod 0755 dist/pkg/bin/qcom_bypass dist/pkg/service.sh dist/pkg/action.sh dist/pkg/uninstall.sh dist/pkg/customize.sh
+          VERSION=$(grep '^version=' module/module.prop | cut -d= -f2)
+          (cd dist/pkg && zip -r "../QcomBypass_${VERSION}.zip" .)
+          ls -lh dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QcomBypass-module
+          path: dist/*.zip
+
+      - name: Create GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
