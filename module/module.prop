@@ -1,0 +1,6 @@
+id=qcom_bypass
+name=Qcom Bypass Charging
+version=v1.0.0
+versionCode=100
+author=local
+description=Lightweight zero-mount hardware bypass charging (night_charging) and optional sconfig=10 controller for Qualcomm pmic_glink devices.

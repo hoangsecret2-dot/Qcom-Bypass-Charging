@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Qcom Bypass Charging</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181c23;
+    --border: #262c36;
+    --text: #eef2f7;
+    --muted: #93a0b2;
+    --accent: #3ddc84;
+    --accent-dim: rgba(61,220,132,0.14);
+    --warn: #f5b942;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+    max-width: 520px;
+    margin: 0 auto;
+    line-height: 1.45;
+  }
+  h1 { font-size: 1.2rem; font-weight: 700; margin-bottom: 4px; }
+  .sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .stat {
+    background: #12151b;
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat .label { font-size: 0.72rem; color: var(--muted); }
+  .stat .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: #12151b;
+    color: var(--text);
+    padding: 10px 8px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 10px 0 6px;
+    font-size: 0.88rem;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  .switch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .switch-row small { display: block; color: var(--muted); font-size: 0.76rem; }
+  input[type="checkbox"] {
+    width: 44px;
+    height: 24px;
+    accent-color: var(--accent);
+  }
+  .save-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 11px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #0b140f;
+    font-weight: 700;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  .msg {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-align: center;
+    min-height: 1.1em;
+  }
+</style>
+</head>
+<body>
+  <h1>Qcom Bypass Charging</h1>
+  <div class="sub">Hardware idle mode (<code>night_charging</code>) • Zero /system mount</div>
+
+  <div class="card">
+    <div class="grid">
+      <div class="stat"><div class="label">Pin</div><div class="val" id="cap">--%</div></div>
+      <div class="stat"><div class="label">Dòng pin</div><div class="val" id="cur">-- mA</div></div>
+      <div class="stat"><div class="label">Nhiệt pin</div><div class="val" id="temp">-- °C</div></div>
+      <div class="stat"><div class="label">Điện áp</div><div class="val" id="volt">-- mV</div></div>
+      <div class="stat"><div class="label">Bypass</div><div class="val" id="night">--</div></div>
+      <div class="stat"><div class="label">sconfig</div><div class="val" id="sconfig">--</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:0.88rem;font-weight:600;">Chế độ sạc</div>
+    <div class="modes">
+      <button class="btn" id="m-auto" onclick="setMode('auto')">Auto</button>
+      <button class="btn" id="m-bypass" onclick="setMode('bypass')">Bypass</button>
+      <button class="btn" id="m-charge" onclick="setMode('charge')">Sạc 100%</button>
+    </div>
+
+    <div class="row">
+      <span>Ngắt sạc (Stop)</span>
+      <strong id="stop-val">80%</strong>
+    </div>
+    <input type="range" id="stop" min="50" max="95" value="80" oninput="syncSliders()">
+
+    <div class="row">
+      <span>Sạc lại (Resume)</span>
+      <strong id="resume-val">70%</strong>
+    </div>
+    <input type="range" id="resume" min="40" max="90" value="70" oninput="syncSliders()">
+
+    <button class="save-btn" onclick="saveSettings()">Áp dụng</button>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="switch-row">
+      <div>
+        <div style="font-weight:600;font-size:0.88rem;">Giữ thermal sconfig = 10</div>
+        <small>Tự ghi lại 10 khi có sự kiện nguồn/pin</small>
+      </div>
+      <input type="checkbox" id="sconfig10" onchange="saveSettings()">
+    </div>
+  </div>
+
+<script>
+const BIN = "/data/adb/modules/qcom_bypass/bin/qcom_bypass";
+let currentMode = "auto";
+let cbCounter = 0;
+
+function execShell(cmd) {
+  return new Promise((resolve, reject) => {
+    if (typeof ksu === "undefined" || typeof ksu.exec !== "function") {
+      reject(new Error("WebUI requires SukiSU / KernelSU runtime"));
+      return;
+    }
+    const cbName = "_qb_cb_" + (++cbCounter);
+    window[cbName] = (errno, stdout, stderr) => {
+      delete window[cbName];
+      if (errno === 0) resolve(stdout || "");
+      else reject(new Error(stderr || ("Exit " + errno)));
+    };
+    ksu.exec(cmd, "{}", cbName);
+  });
+}
+
+function render(d) {
+  document.getElementById("cap").textContent = d.cap + "%";
+  document.getElementById("cur").textContent = d.cur_ma + " mA";
+  document.getElementById("temp").textContent = d.temp_c.toFixed(1) + " °C";
+  document.getElementById("volt").textContent = d.volt_mv + " mV";
+  document.getElementById("night").textContent = d.night === 1 ? "ON (0mA)" : "OFF";
+  document.getElementById("night").style.color = d.night === 1 ? "var(--accent)" : "var(--text)";
+  document.getElementById("sconfig").textContent = d.sconfig;
+
+  currentMode = d.mode;
+  ["auto", "bypass", "charge"].forEach(m => {
+    document.getElementById("m-" + m).classList.toggle("active", m === currentMode);
+  });
+  document.getElementById("stop").value = d.stop_pct;
+  document.getElementById("resume").value = d.resume_pct;
+  document.getElementById("stop-val").textContent = d.stop_pct + "%";
+  document.getElementById("resume-val").textContent = d.resume_pct + "%";
+  document.getElementById("sconfig10").checked = d.sconfig_10 === 1;
+}
+
+function syncSliders() {
+  let stop = parseInt(document.getElementById("stop").value, 10);
+  let res = parseInt(document.getElementById("resume").value, 10);
+  if (res >= stop) {
+    res = Math.max(40, stop - 5);
+    document.getElementById("resume").value = res;
+  }
+  document.getElementById("stop-val").textContent = stop + "%";
+  document.getElementById("resume-val").textContent = res + "%";
+}
+
+function setMode(m) {
+  currentMode = m;
+  ["auto", "bypass", "charge"].forEach(x => {
+    document.getElementById("m-" + x).classList.toggle("active", x === currentMode);
+  });
+  saveSettings();
+}
+
+async function refresh() {
+  try {
+    const out = await execShell(BIN + " status");
+    render(JSON.parse(out.trim()));
+  } catch (e) {
+    document.getElementById("msg").textContent = e.message;
+  }
+}
+
+async function saveSettings() {
+  const stop = document.getElementById("stop").value;
+  const res = document.getElementById("resume").value;
+  const sc10 = document.getElementById("sconfig10").checked ? 1 : 0;
+  const msg = document.getElementById("msg");
+  try {
+    const out = await execShell(
+      `${BIN} set mode=${currentMode} stop_pct=${stop} resume_pct=${res} sconfig_10=${sc10}`
+    );
+    render(JSON.parse(out.trim()));
+    msg.textContent = "Đã lưu & áp dụng";
+  } catch (e) {
+    msg.textContent = "Lỗi: " + e.message;
+  }
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
